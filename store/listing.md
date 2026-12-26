@@ -106,6 +106,7 @@ https://github.com/TTMK7777/pitch-shifter/blob/main/docs/privacy-policy.md
 - 公開範囲: 公開
 - 配布地域: すべての地域
 - 有料/無料: 無料
+- 発行者: つじラボ用の Google アカウント。連絡先は support@tsujilab.ai、トレーダーとして申告する
 
 ## 提出前チェック
 
