@@ -4,9 +4,9 @@
 
 ## ストア掲載情報
 
-**名前**: Pitch Shifter — 音程だけを変更
+**名前と概要**: zip の中の `manifest.json`（`name`・`description`）がそのまま使われる。変えるときは manifest を直して zip を作り直す。
 
-**概要（132 文字以内）**
+**概要の内容（132 文字以内・manifest と同じ）**
 ```
 動画・音楽のピッチ（音程）だけを、再生速度を変えずにリアルタイム変更。±1オクターブを1セント刻みで。外部通信ゼロ。
 ```
@@ -27,7 +27,7 @@
 ・3 バンド EQ（低音・中音・高音 ±12 dB）とステレオの広がり（0〜200%）
 
 ■ プライバシー
-外部通信ゼロ、データ収集ゼロ。音声処理はすべてブラウザ内（Web Audio API）で完結します。
+外部通信ゼロ、データ収集ゼロ。アイコンを押したタブでしか動きません。音声処理はすべてブラウザ内（Web Audio API）で完結します。
 
 ■ 使い方
 ツールバーのアイコンからポップアップを開き、つまみを操作するだけ。
@@ -35,7 +35,9 @@
 
 ■ 既知の制限
 ・設定はタブ単位で、リロードすると初期値に戻ります
-・DRM 保護コンテンツやクロスオリジン音源では無音になる場合があります
+・細かい調整（半音未満）は WSOLA エンジンをお使いください
+・別のサイトから読み込まれている音源や、ページに埋め込まれたプレーヤーの一部では、ピッチが変わりません（音はそのまま鳴ります）
+・DRM 保護コンテンツでは無音になる場合があります
 ・他の拡張が先に音声を掴んでいる場合は動作しません
 
 オープンソース（MIT）: https://github.com/TTMK7777/pitch-shifter
@@ -53,6 +55,9 @@ Change only the pitch of any playing video or audio in real time — without cha
 • Two pitch engines: lightweight Jungle or high-quality WSOLA (SoundTouch)
 • 3-band EQ (±12 dB) and stereo width (0–200%)
 • Zero network requests, zero data collection — everything runs locally via Web Audio API
+• Runs only on the tab where you click the icon — no access to all your sites
+
+Known limits: settings reset on reload; use the WSOLA engine for fine tuning below a semitone; audio served from another site without CORS and some embedded players keep their original pitch; DRM-protected content may go silent.
 
 Use cases: transpose songs to your vocal range or guitar tuning, ear training / transcription, language listening practice.
 
@@ -64,7 +69,7 @@ Open source (MIT): https://github.com/TTMK7777/pitch-shifter
 | 項目 | ファイル | 状態 |
 |---|---|---|
 | アイコン 128×128 | `icons/icon128.png` | 済 |
-| スクリーンショット 1280×800 | `store/screenshot-1-1280x800.png` | 生成手順は `assets/README.md` |
+| スクリーンショット 1280×800 | `store/screenshot-1-1280x800.png`・`store/screenshot-2-1280x800.png` | 済。生成手順は `assets/README.md` |
 | 小プロモタイル 440×280 | `store/promo-small-440x280.png` | 済 |
 | マーキー 1400×560 | — | 任意・未作成 |
 
@@ -84,9 +89,10 @@ https://github.com/TTMK7777/pitch-shifter/blob/main/docs/privacy-policy.md
 
 | 権限 | 記入文 |
 |---|---|
-| activeTab | ポップアップで操作した設定値を、現在表示中のタブへ送信するため。 |
-| scripting | 音声処理用 content script が未読込のタブへ、ユーザー操作時に注入するため。 |
-| ホスト権限 `<all_urls>` | 動画・音声はあらゆるサイトで再生されうるため、対象サイトを事前に限定できない。スクリプトは再生中の `<video>`/`<audio>` 要素にのみ Web Audio API を接続し、ページ内容の読み取り・改変・送信は行わない。 |
+| activeTab | ユーザーがアイコンを押したときに表示しているタブだけを操作するため。 |
+| scripting | ユーザーがつまみを動かしたときに、そのタブへ音声処理用スクリプトを注入するため。スクリプトは再生中の `<video>`/`<audio>` 要素にのみ Web Audio API を接続し、ページ内容の読み取り・改変・送信は行わない。 |
+
+ホスト権限は無いので、その欄は出ない。
 
 **リモートコードの使用**: いいえ（すべて同梱。`soundtouch-worklet.js` はパッケージ内ファイル）
 

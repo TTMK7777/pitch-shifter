@@ -46,16 +46,6 @@ LGPL は「ライブラリ部分を差し替え可能な形で結合し、ライ
 
 ---
 
-## 3. soundbank-pitch-shift（校正多項式のみ）
-
-- **該当箇所**: `content.js` の `getMultiplier()` に含まれる 5 次多項式係数
-- **ライセンス**: MIT
-- **著作権者**: Matt McKegg (mmckegg)
-- **入手元**: https://github.com/mmckegg/soundbank-pitch-shift
-- **用途**: 「半音」から Jungle 内部パラメータへの経験的校正
-
----
-
 ## その他
 
 上記以外の外部ライブラリ・フレームワーク・CDN・ネットワーク API への依存は

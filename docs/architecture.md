@@ -19,10 +19,10 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
                                               └─────────────────┘
 ```
 
-`content.js` は `manifest.json` の `content_scripts` により全 URL へ自動注入されるが、
-注入前のタブ（拡張の読み込み直後など）に備えて、`popup.js` は
-`sendMessage` 失敗時に `chrome.scripting.executeScript` で強制注入してから再送する
-フォールバックを全メッセージ送信経路に持つ。
+`content.js` はページへ自動では入らない。つまみを動かすと `popup.js` がまず `sendMessage` を試し、
+失敗（＝未注入）なら `chrome.scripting.executeScript` で注入してから再送する。
+アイコンを押したタブだけに `activeTab` で権限が付くので、ホスト権限は要らない。
+続けて操作すると注入が重なることがあるため、`content.js` は 2 回目以降の実行では何もしない。
 
 ## 2. 状態の所在
 
@@ -43,12 +43,14 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
 ## 3. アタッチのライフサイクル
 
 ```
-document.addEventListener('play', ..., true)   ← capture フェーズで全再生を捕捉
+document.addEventListener('play' / 'playing', ..., true)   ← capture フェーズで全再生を捕捉
         │
         ▼
    attachElement(el)
         │
         ├─ elementMap に既存 → 何もしない（冪等）
+        ├─ 音源が未確定 → 何もしない（'playing' で再挑戦）
+        ├─ 別オリジンで crossorigin 無し → 繋がない（繋ぐと仕様で無音になる）
         ├─ AudioContext を遅延生成 / suspended なら resume
         ├─ createMediaElementSource(el)  ← 失敗したら黙って return
         └─ wireEngine(entry, currentEngine)
@@ -129,16 +131,12 @@ UI はセント、内部はピッチ係数、エンジンごとにさらに別�
    ▼
 ピッチ係数 (0.5 .. 2.0)
    ├─ WSOLA : そのまま pitch AudioParam へ（0.25..4.0 にクランプ）
-   └─ Jungle: semitones = log2(factor) * 12
-              → getMultiplier(semitones) で内部 mult へ校正
+   └─ Jungle: mult = 2 * (factor - 1)
 ```
 
-`getMultiplier()` は負側を線形 `x/12`、正側を 5 次多項式で近似する。
-これは Jungle のディレイ変調量と実際の音程変化が線形でないための経験的補正で、
-soundbank-pitch-shift の係数をそのまま使用している。
-
-`|semitones| < 0.01` のときは `setPitchOffset(0)` として、
-0 付近で不要な変調が残らないようにしている。
+Jungle はディレイ時間を一定の速さで伸縮させて音程を変える。伸縮の速さは `-mult/2` なので、
+音程は `1 + mult/2` 倍になり、上の式で厳密に求まる（v1.1 までの 5 次多項式は、
++100 セントの指定で約 +200 セント動くなど、上げる側で大きくずれていた）。
 
 ## 7. 意図的に持っていないもの
 

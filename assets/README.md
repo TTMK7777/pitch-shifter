@@ -20,6 +20,7 @@ CHROME="/c/Program Files/Google/Chrome/Application/chrome.exe"
 | `assets/icon.svg` | `icons/icon{16,32,48,128}.png` | 各サイズ | 128 は**必須** |
 | `assets/promo-small.svg` | `store/promo-small-440x280.png` | 440×280 | **必須扱い**（無いと検索順で不利） |
 | `assets/screenshot-template.html` | `store/screenshot-1-1280x800.png` | 1280×800 | **最低1枚**（最大5枚） |
+| 同上（見出しと `capture.png` を差し替え） | `store/screenshot-2-1280x800.png` | 1280×800 | 2枚目。ポップアップを WSOLA・+300 セント・低音 +3・高音 +2・広がり 130% にして撮ったもの |
 | — | マーキータイル 1400×560 | 1400×560 | 任意（「注目」枠の条件） |
 
 出典: https://developer.chrome.com/docs/webstore/images

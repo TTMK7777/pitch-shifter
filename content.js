@@ -10,6 +10,10 @@
 (function () {
   'use strict';
 
+  // ポップアップの操作が続くと同じタブへ重ねて注入されることがある。2 回目以降は何もしない
+  if (globalThis.__pitchShifterLoaded) return;
+  globalThis.__pitchShifterLoaded = true;
+
   // ===================================================================
   // エンジン1: Jungle — delay-based pitch shifter
   // Copyright 2012, Google Inc.  (BSD 3-Clause)
@@ -159,17 +163,10 @@
     this.setDelay(JUNGLE_DELAY_TIME * Math.abs(mult));
   };
 
-  // 半音 → Jungle mult への経験的校正多項式（soundbank-pitch-shift, mmckegg）
-  function getMultiplier(x) {
-    if (x < 0) return x / 12;
-    const a5 = 1.8149080040913423e-7;
-    const a4 = -0.000019413043101157434;
-    const a3 = 0.0009795096626987743;
-    const a2 = -0.014147877819596033;
-    const a1 = 0.23005591195033048;
-    const a0 = 0.02278153473118749;
-    const x2 = x * x, x3 = x2 * x, x4 = x3 * x, x5 = x4 * x;
-    return a0 + x * a1 + x2 * a2 + x3 * a3 + x4 * a4 + x5 * a5;
+  // ピッチ係数 → Jungle mult。
+  // ディレイ時間を毎秒 d だけ伸縮させると音程は (1 - d) 倍になり、Jungle では d = -mult/2 なので厳密に解ける。
+  function factorToJungleMult(factor) {
+    return 2 * (factor - 1);
   }
 
   // ===================================================================
@@ -205,10 +202,6 @@
       })();
     }
     return workletReadyPromise;
-  }
-
-  function factorToSemitones(factor) {
-    return Math.log2(factor) * 12;
   }
 
   // ===================================================================
@@ -298,9 +291,7 @@
   // ===================================================================
 
   function applyPitchJungle(jungle, factor) {
-    const semis = factorToSemitones(factor);
-    if (Math.abs(semis) < 0.01) jungle.setPitchOffset(0);
-    else jungle.setPitchOffset(getMultiplier(semis));
+    jungle.setPitchOffset(factorToJungleMult(factor));
   }
 
   function applyPitchWsola(stNode, factor) {
@@ -369,8 +360,26 @@
   // メディア要素アタッチ
   // ===================================================================
 
+  // 別オリジンの音源で crossorigin 属性が無いものは、Web Audio に繋ぐと仕様で無音になる。
+  // 音を消してしまうより、ピッチが変わらないまま鳴り続ける方がよいので繋がない。
+  const warnedElements = new WeakSet();
+  function wouldBeSilenced(el) {
+    if (el.srcObject || el.crossOrigin !== null) return false;
+    const url = new URL(el.currentSrc, location.href);
+    return /^https?:$/.test(url.protocol) && url.origin !== location.origin;
+  }
+
   async function attachElement(el) {
     if (elementMap.has(el)) return;
+    // 'play' の時点では音源が未確定（currentSrc が空）のことがある。確定後の 'playing' で繋ぐ
+    if (!el.srcObject && !el.currentSrc) return;
+    if (wouldBeSilenced(el)) {
+      if (!warnedElements.has(el)) {
+        warnedElements.add(el);
+        console.warn('[PitchShifter] 別オリジンの音源のため対象外:', el.tagName);
+      }
+      return;
+    }
 
     ensureContext();
     if (audioCtx.state === 'suspended') {
@@ -417,9 +426,11 @@
   // イベント / メッセージ
   // ===================================================================
 
-  document.addEventListener('play', e => {
-    if (e.target instanceof HTMLMediaElement) attachElement(e.target);
-  }, true);
+  for (const type of ['play', 'playing']) {
+    document.addEventListener(type, e => {
+      if (e.target instanceof HTMLMediaElement) attachElement(e.target);
+    }, true);
+  }
 
   attachPlayingElements();
 

@@ -6,6 +6,19 @@
 
 ## [Unreleased]
 
+## [1.2] - 2026-12-26
+
+### Fixed
+- **拡張を使っていないページの音まで消えることがあった**のを修正。全サイトの再生に自動で割り込んでいたため、
+  別オリジンの音源（`crossorigin` 属性なし）が仕様で無音になっていた。そうした音源には繋がないようにした
+- **Jungle エンジンで上げたときの音程が大きくずれていた**のを修正（+100 セントの指定で約 +200 セント）。
+  校正の 5 次多項式をやめ、厳密な式に置き換えた
+- 続けて操作したときに `content.js` が重複して動かないようにした
+
+### Changed
+- ホスト権限 `<all_urls>` と自動注入をやめ、アイコンを押したタブだけで動くようにした（権限は `activeTab`・`scripting` のみ）
+- `manifest.json` の名前と説明をストア掲載用の文面にした（ストアはこの値をそのまま使う）
+
 ### Added
 - `licenses/LGPL-2.1.txt` — 同梱 SoundTouchJS worklet のライセンス本文。配布 zip にも同梱（`scripts/package.py`）
 - `SECURITY.md` / `CONTRIBUTING.md` / `CODE_OF_CONDUCT.md` — 公開リポジトリとしての窓口と規約
@@ -59,6 +72,7 @@ Chrome ウェブストア初回申請に向けた整備。拡張本体の挙動�
 - 音質強化: ステレオの広がり調整（0〜200%、M/S マトリクス）
 - ポップアップを開いた際の状態復元（`GET_STATE`）
 
-[Unreleased]: https://github.com/TTMK7777/pitch-shifter/compare/v1.1...HEAD
+[Unreleased]: https://github.com/TTMK7777/pitch-shifter/compare/v1.2...HEAD
+[1.2]: https://github.com/TTMK7777/pitch-shifter/compare/v1.1...v1.2
 [1.1]: https://github.com/TTMK7777/pitch-shifter/compare/v1.0...v1.1
 [1.0]: https://github.com/TTMK7777/pitch-shifter/releases/tag/v1.0
