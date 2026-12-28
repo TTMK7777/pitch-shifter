@@ -39,7 +39,7 @@ LGPL は「ライブラリ部分を差し替え可能な形で結合し、ライ
 
 - **該当箇所**: `content.js` 内の `Jungle` / `createFadeBuffer` /
   `createDelayTimeBuffer` 関数群（該当箇所にヘッダコメントを保持）
-- **ライセンス**: BSD 3-Clause
+- **ライセンス**: BSD 3-Clause — 本文は `licenses/BSD-3-Clause-Jungle.txt`（配布 zip にも同梱）
 - **著作権者**: Copyright 2012, Google Inc.（作者: Chris Wilson）
 - **入手元**: https://github.com/cwilso/Audio-Input-Effects/blob/master/js/jungle.js
 - **用途**: ディレイ変調によるグラニュラー式ピッチシフトエンジン（既定）

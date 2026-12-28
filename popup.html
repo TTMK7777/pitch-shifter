@@ -96,6 +96,13 @@
       background: #7c3aed;
       color: #fff;
     }
+    .notice {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #ffd28a;
+      margin-bottom: 8px;
+    }
+    .notice:empty { display: none; }
     .engine-note {
       font-size: 10px;
       color: #6b6b8a;
@@ -164,6 +171,8 @@
     <div class="label">セント (100 = 半音1個)</div>
     <div class="semitone" id="semitoneDisplay">±0 半音</div>
   </div>
+
+  <div class="notice" id="notice" role="status"></div>
 
   <input type="range" id="slider" min="-1200" max="1200" step="1" value="0">
 
