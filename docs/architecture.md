@@ -19,10 +19,11 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
                                               └─────────────────┘
 ```
 
-`content.js` は `manifest.json` の `content_scripts` により全 URL へ自動注入されるが、
-注入前のタブ（拡張の読み込み直後など）に備えて、`popup.js` は
-`sendMessage` 失敗時に `chrome.scripting.executeScript` で強制注入してから再送する
-フォールバックを全メッセージ送信経路に持つ。
+`content.js` はページへ自動では入らない。つまみを動かすと `popup.js` がまず `sendMessage` を試し、
+失敗（＝未注入）なら `chrome.scripting.executeScript` で注入してから再送する。
+アイコンを押したタブだけに `activeTab` で権限が付くので、ホスト権限は要らない。
+送信は 1 件ずつ順番に行い、待っている間に同じ種類の操作が来たら最新の値だけを送る。
+ポップアップを開き直すと注入が重なることがあるため、`content.js` は 2 回目以降の実行では何もしない。
 
 ## 2. 状態の所在
 
@@ -35,7 +36,8 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
 | `currentEngine` | `'jungle'` / `'wsola'` | `'jungle'` |
 | `currentEQ` | `{ bass, mid, treble }`（dB） | 全て `0` |
 | `currentWidth` | ステレオ幅倍率 | `1.0` |
-| `elementMap` | `HTMLMediaElement → { source, jungle, stNode }` | 空 |
+| `elementMap` | 使用中の `HTMLMediaElement → { source, dry, wet, jungle, stNode }` | 空 |
+| `sources` | 一度繋いだ要素の `MediaElementAudioSourceNode`（`WeakMap`） | 空 |
 
 ポップアップは開くたびに `GET_STATE` を投げ、返ってきた値で UI を復元する。
 つまり **UI は状態を持たず、content script が唯一の真実**である。
@@ -43,15 +45,19 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
 ## 3. アタッチのライフサイクル
 
 ```
-document.addEventListener('play', ..., true)   ← capture フェーズで全再生を捕捉
+document と各 shadow root の 'play' / 'playing'（capture）   ← 再生イベントは shadow root の外へ出ないので root ごとに受ける
         │
         ▼
    attachElement(el)
         │
         ├─ elementMap に既存 → 何もしない（冪等）
+        ├─ MediaStream（通話・ライブ）→ 繋がない（加工用のグラフに音が流れない）
+        ├─ 音源が未確定 → 何もしない（'playing' で再挑戦）
+        ├─ 別オリジンで crossorigin 無し → 繋がない（繋ぐと仕様で無音になる）
+        │    URL は同一オリジンでも別オリジンへ転送される音源があり、captureStream の SecurityError で見分ける
         ├─ AudioContext を遅延生成 / suspended なら resume
-        ├─ createMediaElementSource(el)  ← 失敗したら黙って return
-        └─ wireEngine(entry, currentEngine)
+        ├─ createMediaElementSource(el)  ← 失敗したら takenElements に記録し、ポップアップに案内を出す
+        └─ wireEngine(entry)
 ```
 
 補助経路として、以下の 2 箇所で「今再生中の要素」を走査して取りこぼしを拾う。
@@ -59,33 +65,35 @@ document.addEventListener('play', ..., true)   ← capture フェーズで全再
 - 注入直後の `attachPlayingElements()`
 - `SET_PITCH` / `SET_ENGINE` 受信時
 
+shadow root は注入時と `GET_STATE` 受信時に探す（`findRoots()`）。
+ページから消えて止まっている要素は、次の要素を繋ぐときに `releaseUnused()` が手放す。source は `sources` に残り、再生されたら繋ぎ直す。
+
 ### createMediaElementSource の一回性
 
 Web Audio の仕様上、1 つのメディア要素に対して `createMediaElementSource` は
 1 回しか成功しない。2 回目は例外になる。ここから 2 つの帰結がある。
 
 1. **エンジン切替でソースを作り直せない** → 下流の配線だけ張り替える設計になる（§4）
-2. **他拡張と共存できない** → 先に掴んだ側が勝つ。本拡張は例外を握り潰して静かに無効化する
+2. **他拡張と共存できない** → 先に掴んだ側が勝つ。本拡張は例外を捕まえ、再読み込みが必要とポップアップに出す
 
 ## 4. エンジン切替（配線の張り替え）
 
-`wireEngine()` は以下の順で動く。
+`setEngine()` は WSOLA なら先に worklet の読み込みを待ち、その間に別のエンジンが選ばれていたら何もしない。
+読み込みに失敗したら `currentEngine` を変えず Jungle のまま続ける。ポップアップは `GET_STATE` の応答で表示を戻す。
+
+`wireEngine()` は同期で、以下の順で動く。
 
 ```
-1. ensureChain()                    音質強化チェーンを（未構築なら）作る
-2. source.disconnect()              下流を全部切る
-   jungle.output.disconnect()
-   stNode.disconnect()
-3. 選択エンジンを build（遅延生成・再利用）
-4. source → engine → chainInput へ繋ぎ直す
-5. 現在の currentFactor を新エンジンへ適用
+1. ensureChain()      音質強化チェーンを（未構築なら）作る
+2. unwire(entry)      下流を全部切り、Jungle のループ音源を止める
+3. 選択エンジンのノードを作る
+4. source → engine → chainInput へ繋ぐ
+5. 現在の currentFactor を適用
 ```
 
-`disconnect()` はいずれも `try/catch` で握り潰す。未接続ノードへの
-`disconnect()` は実装により例外になるため、状態を追跡するより握り潰す方が単純と判断した。
-
-WSOLA 側の `buildWsola()` が失敗した場合（worklet の読み込み失敗）は、
-その場で Jungle を組んで返し、戻り値として実際に採用したエンジン名を返す。
+- **Jungle**: 原音の経路（`dry`）と並べて繋ぎ、0 セントのときは原音だけを通す。
+  0 セントでも 2 本のディレイの重なりで音量が揺れるため
+- **WSOLA**: worklet は先頭の 2ch しか読まないので、手前でステレオに混ぜる（5.1ch の中央が消えないように）
 
 ## 5. 音質強化チェーン
 
@@ -129,16 +137,12 @@ UI はセント、内部はピッチ係数、エンジンごとにさらに別�
    ▼
 ピッチ係数 (0.5 .. 2.0)
    ├─ WSOLA : そのまま pitch AudioParam へ（0.25..4.0 にクランプ）
-   └─ Jungle: semitones = log2(factor) * 12
-              → getMultiplier(semitones) で内部 mult へ校正
+   └─ Jungle: mult = 2 * (factor - 1)
 ```
 
-`getMultiplier()` は負側を線形 `x/12`、正側を 5 次多項式で近似する。
-これは Jungle のディレイ変調量と実際の音程変化が線形でないための経験的補正で、
-soundbank-pitch-shift の係数をそのまま使用している。
-
-`|semitones| < 0.01` のときは `setPitchOffset(0)` として、
-0 付近で不要な変調が残らないようにしている。
+Jungle はディレイ時間を一定の速さで伸縮させて音程を変える。伸縮の速さは `-mult/2` なので、
+音程は `1 + mult/2` 倍になり、上の式で厳密に求まる（v1.1 までの 5 次多項式は、
++100 セントの指定で約 +200 セント動くなど、上げる側で大きくずれていた）。
 
 ## 7. 意図的に持っていないもの
 

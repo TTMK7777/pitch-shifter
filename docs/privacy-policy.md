@@ -1,6 +1,6 @@
 # Privacy Policy — Pitch Shifter / プライバシーポリシー
 
-Last updated: 2026-09-09
+Last updated: 2026-12-26
 
 ## English
 
@@ -15,9 +15,10 @@ Last updated: 2026-09-09
 
 | Permission | Reason |
 |---|---|
-| `activeTab` | To send your slider settings to the tab you are currently viewing when you open the popup. |
-| `scripting` | To inject the audio-processing script into the current tab on demand if it is not already loaded. |
-| Host permission `<all_urls>` | Video and audio can be played on any website, so the site list cannot be restricted in advance. The script only attaches to `<video>` / `<audio>` elements that are playing; it does not read, modify, or send page content. |
+| `activeTab` | To act only on the tab you are viewing when you click the extension icon. |
+| `scripting` | To load the audio-processing script into that tab when you move a control. The script only attaches to `<video>` / `<audio>` elements that are playing; it does not read, modify, or send page content. |
+
+The extension has no host permissions: it cannot access tabs on which you have not clicked its icon.
 
 ### Contact
 
@@ -38,9 +39,10 @@ Open an issue at https://github.com/TTMK7777/pitch-shifter/issues
 
 | 権限 | 理由 |
 |---|---|
-| `activeTab` | ポップアップで操作した設定値を、いま表示しているタブへ送るため。 |
-| `scripting` | 音声処理スクリプトが未読込のタブへ、操作時に注入するため。 |
-| ホスト権限 `<all_urls>` | 動画・音声はあらゆるサイトで再生されうるため、対象サイトを事前に限定できません。スクリプトは再生中の `<video>` / `<audio>` 要素にのみ接続し、ページ内容の読み取り・改変・送信は行いません。 |
+| `activeTab` | アイコンを押したときに表示しているタブだけを操作するため。 |
+| `scripting` | つまみを動かしたときに、そのタブへ音声処理スクリプトを入れるため。スクリプトは再生中の `<video>` / `<audio>` 要素にのみ接続し、ページ内容の読み取り・改変・送信は行いません。 |
+
+ホスト権限は持たないため、アイコンを押していないタブには触れられません。
 
 ### 連絡先
 

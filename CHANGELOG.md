@@ -6,7 +6,31 @@
 
 ## [Unreleased]
 
+## [1.2] - 2026-12-26
+
+### Fixed
+- **拡張を使っていないページの音まで消えることがあった**のを修正。全サイトの再生に自動で割り込んでいたため、
+  別オリジンの音源（`crossorigin` 属性なし）が仕様で無音になっていた。そうした音源には繋がないようにした
+  同じサイトの URL から別オリジンへ転送される音源も、つまみを動かすと無音になっていたため対象外にした
+- **Jungle エンジンで上げたときの音程が大きくずれていた**のを修正（+100 セントの指定で約 +200 セント）。
+  校正の 5 次多項式をやめ、厳密な式に置き換えた
+- 続けて操作したときに `content.js` が重複して動かないようにした
+- WSOLA を押した直後に Jungle へ戻すと、両方の音が重なって鳴り続けるのを修正（ポップアップからの送信を 1 件ずつ順番にした）
+- 5.1ch の動画を WSOLA で聴くと、中央チャンネル（セリフ）が消えるのを修正
+- Jungle エンジンで 0 セントのときも音量が細かく揺れるのを修正（0 セントでは原音をそのまま通す）
+- Web Components（shadow root）の中のプレーヤーでも効くようにした
+- WSOLA を使えないページで、ポップアップが WSOLA のまま表示されるのを修正。読み込みに失敗しても押し直せるようにした
+- 動画が次々入れ替わるページで、消えた動画の音声処理が動き続けるのを修正
+- −1〜−4 セントの半音表示が「+-0.0」と崩れるのを修正
+- 拡張を使っていないサイトから、この拡張が入っているか調べられるのを防いだ（`use_dynamic_url`。Chrome 130 以降で有効）
+- 配布 zip に Jungle の BSD 3-Clause ライセンス本文を同梱
+
+### Changed
+- ホスト権限 `<all_urls>` と自動注入をやめ、アイコンを押したタブだけで動くようにした（権限は `activeTab`・`scripting` のみ）
+- `manifest.json` の名前と説明をストア掲載用の文面にした（ストアはこの値をそのまま使う）
+
 ### Added
+- 操作が音に効かない理由（サイト側の制限・通話やライブ配信・再読み込みが必要など）をポップアップに表示
 - `licenses/LGPL-2.1.txt` — 同梱 SoundTouchJS worklet のライセンス本文。配布 zip にも同梱（`scripts/package.py`）
 - `SECURITY.md` / `CONTRIBUTING.md` / `CODE_OF_CONDUCT.md` — 公開リポジトリとしての窓口と規約
 - `scripts/package.py` が生成 zip の sha256 を表示
@@ -59,6 +83,7 @@ Chrome ウェブストア初回申請に向けた整備。拡張本体の挙動�
 - 音質強化: ステレオの広がり調整（0〜200%、M/S マトリクス）
 - ポップアップを開いた際の状態復元（`GET_STATE`）
 
-[Unreleased]: https://github.com/TTMK7777/pitch-shifter/compare/v1.1...HEAD
+[Unreleased]: https://github.com/TTMK7777/pitch-shifter/compare/v1.2...HEAD
+[1.2]: https://github.com/TTMK7777/pitch-shifter/compare/v1.1...v1.2
 [1.1]: https://github.com/TTMK7777/pitch-shifter/compare/v1.0...v1.1
 [1.0]: https://github.com/TTMK7777/pitch-shifter/releases/tag/v1.0

@@ -19,7 +19,7 @@ You will get an acknowledgement within 7 days. Fixed issues are credited in `CHA
 ## What this extension does and does not do
 
 - Makes **no network requests** and collects **no data** (see `docs/privacy-policy.md`).
-- Requests only `activeTab`, `scripting`, and host access `<all_urls>`; no `storage`.
+- Requests only `activeTab` and `scripting`; no host access, no `storage`. Nothing is injected until you use the popup on a tab.
 - Ships no remote code; the only third-party code is the bundled SoundTouchJS worklet (see `THIRD_PARTY_NOTICES.md`).
 
 If you find behaviour that contradicts the above, that is a security bug — please report it through the private channel.

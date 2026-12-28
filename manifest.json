@@ -1,10 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Pitch Shifter",
-  "version": "1.1",
-  "description": "動画・音楽のピッチをリアルタイムで変更",
+  "name": "Pitch Shifter — 音程だけを変更",
+  "version": "1.2",
+  "description": "動画・音楽のピッチ（音程）だけを、再生速度を変えずにリアルタイム変更。±1オクターブを1セント刻みで。外部通信ゼロ。",
   "permissions": ["activeTab", "scripting"],
-  "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -21,16 +20,11 @@
       "128": "icons/icon128.png"
     }
   },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"]
-    }
-  ],
   "web_accessible_resources": [
     {
       "resources": ["soundtouch-worklet.js"],
-      "matches": ["<all_urls>"]
+      "matches": ["<all_urls>"],
+      "use_dynamic_url": true
     }
   ]
 }
