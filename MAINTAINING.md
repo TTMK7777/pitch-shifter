@@ -33,7 +33,7 @@
 
 | やりたいこと | 触る所 | 確かめ方 |
 |---|---|---|
-| ピッチの可変幅（今は −1200〜+1200 セント）を変える | `popup.html` のスライダー（`id="slider"` の `min`・`max`）、`popup.js` のボタン処理 6 か所（`Math.max(-1200, …)`・`Math.min(1200, …)` が `downBtn`・`upBtn`・`down10`・`down1`・`up1`・`up10`）。WSOLA 側は `content.js` の `applyPitchWsola` が係数を 0.25〜4.0 に丸める（広げすぎるとここで頭打ち）。Jungle 側の `factorToJungleMult` は ±1200 セントの範囲で正しい音程になることを正弦波で測って確かめてある（それより広い範囲は未確認）。数値を書き写している文書: [README.md](README.md)（概要の表・「機能」・既知の制限 #5）、[docs/architecture.md](docs/architecture.md) の §6、[store/listing.md](store/listing.md)（概要・詳細説明・英語説明）。[CHANGELOG.md](CHANGELOG.md) の過去の記録は書き換えず、`[Unreleased]` に新しく書く | 「直したあとの確認」の 1・2 と、実機でスライダーの両端まで動かして両エンジンで音を聞く |
+| ピッチの可変幅（今は −1200〜+1200 セント）を変える | `popup.html` のスライダー（`id="slider"` の `min`・`max`）、`popup.js` のボタン処理 6 か所（`Math.max(-1200, …)`・`Math.min(1200, …)` が `downBtn`・`upBtn`・`down10`・`down1`・`up1`・`up10`）。WSOLA 側は `content.js` の `applyPitch` が係数を 0.25〜4.0 に丸める（広げすぎるとここで頭打ち）。Jungle 側の `factorToJungleMult` は ±1200 セントの範囲で正しい音程になることを正弦波で測って確かめてある（それより広い範囲は未確認）。数値を書き写している文書: [README.md](README.md)（概要の表・「機能」・既知の制限 #5）、[docs/architecture.md](docs/architecture.md) の §6、[store/listing.md](store/listing.md)（概要・詳細説明・英語説明）。[CHANGELOG.md](CHANGELOG.md) の過去の記録は書き換えず、`[Unreleased]` に新しく書く | 「直したあとの確認」の 1・2 と、実機でスライダーの両端まで動かして両エンジンで音を聞く |
 | 低音・中音・高音の中心周波数や幅を変える（今は 200 Hz・1 kHz・3.5 kHz、±12 dB） | `content.js` の `ensureChain`（`frequency.value`・`Q.value`）、範囲は `popup.html` の `id="bass"`・`"mid"`・`"treble"` の `min`・`max`。数値を書き写している文書: [README.md](README.md)（「音質強化」の表）、[docs/architecture.md](docs/architecture.md) の §5、[store/listing.md](store/listing.md)（詳細説明・英語説明の「±12 dB」） | 「直したあとの確認」+ 実機で各つまみを動かして音の変化を聞く |
 | ステレオの広がりの範囲や初期値（今は 0〜200%・初期 100%）を変える | `popup.html` の `id="width"`（`min`・`max`・`step`・`value`、表示の初期文字 `100%`）、`popup.js` の `enhanceReset`（リセット時に `width.value = 100`）、`content.js` の `currentWidth`（既定 `1.0`）と `applyStereoWidth`。書き写している文書: [README.md](README.md)（「音質強化」の表）、[docs/architecture.md](docs/architecture.md) の §5、[store/listing.md](store/listing.md) | 「直したあとの確認」+ 実機で 0%（モノラル）と 200% を聞き比べる |
 | ポップアップの文言（エンジンの説明など）を変える | エンジン説明は 2 か所: `popup.html` のボタン内の短い説明（`engJungle`・`engWsola`）と、`popup.js` の `ENGINE_NOTES`（ボタンを押したとき下に出る 1 行）。同じ内容を書いた文書: [README.md](README.md)（「ピッチエンジンの切替」の表）、[store/listing.md](store/listing.md)。両者は自動では揃わないので手で合わせる | `node --check popup.js`（文法だけ）+ 実機でポップアップを開いて目で見る |
@@ -50,7 +50,7 @@
 コマンドはすべてリポジトリの直下で実行します。macOS/Linux で `python` が無いときは `python3` に読み替えてください（CI も `python3` を使っています）。
 
 1. 文法チェック（Node.js が入っている場合）: `node --check content.js` と `node --check popup.js` — どちらもエラー無しで終われば OK。**見つけられるのは文法エラーだけ**で、存在しない関数を呼ぶ・要素の `id` を間違える、といった誤りは見つからない
-2. 配布物の組み立て: `python -B scripts/package.py` — 先頭が `OK dist\pitch-shifter-<version>.zip`（macOS/Linux では `dist/…`）で、同梱ファイル一覧に `manifest.json`・`content.js`・`popup.html`・`popup.js`・`soundtouch-worklet.js`・`icons/`・`licenses/LGPL-2.1.txt` が並ぶこと。`dist/` は `.gitignore` で除外されている。sha256 は、同じファイルのまま続けて 2 回実行すれば同じ値になる（実測）。zip に入るのは各ファイルの更新時刻なので、clone し直す・ファイルを保存し直すと変わり、別の環境で作った zip との比較には使えない
+2. 配布物の組み立て: `python -B scripts/package.py` — 先頭が `OK dist\pitch-shifter-<version>.zip`（macOS/Linux では `dist/…`）で、同梱ファイル一覧に `manifest.json`・`content.js`・`popup.html`・`popup.js`・`soundtouch-worklet.js`・`icons/`・`licenses/`（LGPL と BSD の 2 ファイル）が並ぶこと。`dist/` は `.gitignore` で除外されている。sha256 は、同じファイルのまま続けて 2 回実行すれば同じ値になる（実測）。zip に入るのは各ファイルの更新時刻なので、clone し直す・ファイルを保存し直すと変わり、別の環境で作った zip との比較には使えない
 3. `manifest.json` の JSON が壊れていないか: `python -B -c "import json;print(json.load(open('manifest.json', encoding='utf-8'))['version'])"` が版を表示すれば OK
 4. 実機で確かめる（**自動では確かめられない部分**。音を出す・聞く作業なので、この整理作業では実行していない）
    1. 普段使いと別の Chrome プロファイルを用意する（作業用に分けておくと安全）
@@ -64,9 +64,9 @@
 | 症状 | まず見る所 | よくある原因 |
 |---|---|---|
 | つまみを動かしても音が変わらない | ページの DevTools コンソールに `[PitchShifter] attached to` が出ているか | メディアが再生される前に操作した（再生を始めてからやり直す）。コードを直したのに拡張の ⟳ とタブの F5 をしていない |
-| コンソールに `別オリジンの音源のため対象外` と出て、音が変わらない | `content.js` の `wouldBeSilenced` | 仕様。繋ぐと無音になる音源なので触らない（[README.md](README.md) 既知の制限 #7） |
-| コンソールに何も出ず、音も変わらない | `content.js` の `attachElement` | 他の拡張が先に同じ要素の音を掴んでいる。`createMediaElementSource` は 1 要素に 1 回しか成功せず、失敗は握りつぶして何も表示しない（[README.md](README.md) 既知の制限 #6） |
-| WSOLA に切り替えても Jungle の音のまま | コンソールの `[PitchShifter] WSOLA worklet 読込失敗, Jungle にフォールバック` | `soundtouch-worklet.js` が読めていない（`manifest.json` の `web_accessible_resources` の書き間違い・ファイル名の変更など）。ポップアップ側の表示は WSOLA のままになるので、コンソールで確かめる |
+| ポップアップに「加工できません」「対応していません」「再読み込みしてください」などの案内が出る | `popup.js` の `NOTICES` と `content.js` の `getNotice` | 仕様。繋ぐと無音になる、または繋げない音源（[README.md](README.md) 既知の制限 #6・#7・#11） |
+| 案内も出ず、音も変わらない | `content.js` の `attachElement` | 音源の読み込みが終わっていないか、ページを一度もクリックしておらず `AudioContext` が始まっていない |
+| WSOLA を押しても Jungle に戻る | コンソールの `[PitchShifter] WSOLA worklet 読込失敗, Jungle のまま続けます` | https でないページ（ブラウザが AudioWorklet を許さない）。どのページでも起きるなら `soundtouch-worklet.js` が読めていない（`manifest.json` の `web_accessible_resources` の書き間違い・ファイル名の変更など） |
 | ポップアップを開いても表示が初期値に戻っている | ポップアップを右クリック →「検証」 | 対象タブに `content.js` が入っていない（まだつまみを動かしていないタブ、`chrome://` のページなど）。`GET_STATE` が失敗してもポップアップは黙って何もしない。または、タブをリロードして状態が初期化された（保存しない設計。README 既知の制限 #1） |
 | 低音を上げたら音が歪む | — | 仕様（リミッター未搭載。README 既知の制限 #4）。低音を下げる |
 | `python -B scripts/package.py` が `ERROR: 同梱対象が見つかりません` | `scripts/package.py` の `INCLUDE` | ファイルの名前変更・削除で `INCLUDE` と実物がずれた |

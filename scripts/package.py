@@ -27,6 +27,7 @@ INCLUDE = [
     "icons/icon48.png",
     "icons/icon128.png",
     "licenses/LGPL-2.1.txt",  # 同梱 worklet (LGPL-2.1+) のライセンス本文
+    "licenses/BSD-3-Clause-Jungle.txt",  # content.js 内の Jungle のライセンス本文
 ]
 
 

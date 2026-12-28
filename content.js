@@ -133,6 +133,7 @@
     mod3.start(t); mod4.start(t2);
     fade1.start(t); fade2.start(t2);
 
+    this.loops = [mod1, mod2, mod3, mod4, fade1, fade2];
     this.mod1Gain = mod1Gain;
     this.mod2Gain = mod2Gain;
     this.mod3Gain = mod3Gain;
@@ -142,6 +143,11 @@
 
     this.setDelay(JUNGLE_DELAY_TIME);
   }
+
+  // ループ音源は止めない限り動き続けるので、使い終わったら止める
+  Jungle.prototype.stop = function () {
+    this.loops.forEach(node => node.stop());
+  };
 
   Jungle.prototype.setDelay = function (delayTime) {
     this.modGain1.gain.setTargetAtTime(0.5 * delayTime, this.context.currentTime, 0.010);
@@ -174,7 +180,10 @@
   // ===================================================================
 
   let audioCtx = null;
-  const elementMap = new Map();     // el → { source, jungle, stNode }
+  const elementMap = new Map();     // 使用中の el → { source, dry, wet, jungle, stNode }
+  // createMediaElementSource は要素ごとに 1 回きりなので、source は要素が消えるまで覚えておく
+  const sources = new WeakMap();    // el → MediaElementAudioSourceNode
+  const takenElements = new WeakSet(); // 他の拡張や更新前のこの拡張が既に掴んでいる要素
   let currentFactor = 1.0;          // ピッチ係数 (2^(cents/1200))
   let currentEngine = 'jungle';     // 'jungle' | 'wsola'
   let workletReadyPromise = null;
@@ -195,11 +204,16 @@
 
   function ensureWorklet() {
     if (!workletReadyPromise) {
-      workletReadyPromise = (async () => {
-        ensureContext();
-        const url = chrome.runtime.getURL('soundtouch-worklet.js');
-        await audioCtx.audioWorklet.addModule(url);
-      })();
+      ensureContext();
+      const url = chrome.runtime.getURL('soundtouch-worklet.js');
+      // https でないページには audioWorklet 自体が無い
+      workletReadyPromise = (audioCtx.audioWorklet
+        ? audioCtx.audioWorklet.addModule(url)
+        : Promise.reject(new Error('AudioWorklet が使えないページ'))
+      ).catch(e => {
+        workletReadyPromise = null; // 次に押したとき読み込み直せるようにする
+        throw e;
+      });
     }
     return workletReadyPromise;
   }
@@ -290,70 +304,63 @@
   // ピッチ適用（エンジン別）
   // ===================================================================
 
-  function applyPitchJungle(jungle, factor) {
-    jungle.setPitchOffset(factorToJungleMult(factor));
-  }
-
-  function applyPitchWsola(stNode, factor) {
-    const clamped = Math.min(4.0, Math.max(0.25, factor));
-    stNode.parameters.get('pitch').value = clamped; // factor がそのままピッチ比
-  }
-
-  function applyPitchActive(entry, factor) {
-    if (currentEngine === 'wsola' && entry.stNode) applyPitchWsola(entry.stNode, factor);
-    else if (entry.jungle) applyPitchJungle(entry.jungle, factor);
+  function applyPitch(entry) {
+    if (entry.stNode) {
+      // factor がそのままピッチ比
+      entry.stNode.parameters.get('pitch').value = Math.min(4.0, Math.max(0.25, currentFactor));
+      return;
+    }
+    // Jungle は 0 セントでも 2 本のディレイの重なりで音量が揺れるので、そのときは原音を通す
+    const bypass = currentFactor === 1;
+    const now = audioCtx.currentTime;
+    entry.dry.gain.setTargetAtTime(bypass ? 1 : 0, now, 0.010);
+    entry.wet.gain.setTargetAtTime(bypass ? 0 : 1, now, 0.010);
+    entry.jungle.setPitchOffset(factorToJungleMult(currentFactor));
   }
 
   // ===================================================================
   // エンジン構築・配線
   // ===================================================================
 
-  function buildJungle(entry) {
-    if (!entry.jungle) entry.jungle = new Jungle(audioCtx);
-    return entry.jungle;
+  function unwire(entry) {
+    entry.source.disconnect();
+    if (entry.jungle) {
+      entry.jungle.stop();
+      entry.jungle.output.disconnect();
+      entry.dry.disconnect();
+      entry.wet.disconnect();
+    }
+    if (entry.stNode) entry.stNode.disconnect();
+    entry.jungle = entry.dry = entry.wet = entry.stNode = null;
   }
 
-  async function buildWsola(entry) {
-    await ensureWorklet();
-    if (!entry.stNode) {
+  // source → currentEngine → 強化チェーン で繋ぎ直す。WSOLA は worklet の読み込み後に呼ぶこと
+  function wireEngine(entry) {
+    const dest = ensureChain();
+    unwire(entry);
+    if (currentEngine === 'wsola') {
+      // worklet は先頭の 2ch しか読まない。5.1ch の中央（セリフ）が消えないよう、手前でステレオに混ぜる
       entry.stNode = new AudioWorkletNode(audioCtx, 'soundtouch-processor', {
-        outputChannelCount: [2]
+        outputChannelCount: [2],
+        channelCount: 2,
+        channelCountMode: 'explicit',
+        channelInterpretation: 'speakers'
       });
-    }
-    return entry.stNode;
-  }
-
-  // source の下流を全部切って、選択エンジンだけを source → engine → 強化チェーン で繋ぐ
-  async function wireEngine(entry, engine) {
-    const dest = ensureChain(); // エンジン出力は強化チェーン経由で destination へ
-    try { entry.source.disconnect(); } catch (_) {}
-    if (entry.jungle) { try { entry.jungle.output.disconnect(); } catch (_) {} }
-    if (entry.stNode) { try { entry.stNode.disconnect(); } catch (_) {} }
-
-    if (engine === 'wsola') {
-      let node;
-      try {
-        node = await buildWsola(entry);
-      } catch (e) {
-        // worklet 読込失敗 → Jungle にフォールバック
-        console.warn('[PitchShifter] WSOLA worklet 読込失敗, Jungle にフォールバック:', e.message);
-        const j = buildJungle(entry);
-        entry.source.connect(j.input);
-        j.output.connect(dest);
-        applyPitchJungle(j, currentFactor);
-        return 'jungle';
-      }
-      entry.source.connect(node);
-      node.connect(dest);
-      applyPitchWsola(node, currentFactor);
-      return 'wsola';
+      entry.source.connect(entry.stNode);
+      entry.stNode.connect(dest);
     } else {
-      const j = buildJungle(entry);
-      entry.source.connect(j.input);
-      j.output.connect(dest);
-      applyPitchJungle(j, currentFactor);
-      return 'jungle';
+      entry.jungle = new Jungle(audioCtx);
+      entry.dry = audioCtx.createGain();
+      entry.wet = audioCtx.createGain();
+      entry.dry.gain.value = currentFactor === 1 ? 1 : 0;
+      entry.wet.gain.value = currentFactor === 1 ? 0 : 1;
+      entry.source.connect(entry.dry);
+      entry.source.connect(entry.jungle.input);
+      entry.jungle.output.connect(entry.wet);
+      entry.dry.connect(dest);
+      entry.wet.connect(dest);
     }
+    applyPitch(entry);
   }
 
   // ===================================================================
@@ -362,47 +369,121 @@
 
   // 別オリジンの音源で crossorigin 属性が無いものは、Web Audio に繋ぐと仕様で無音になる。
   // 音を消してしまうより、ピッチが変わらないまま鳴り続ける方がよいので繋がない。
-  const warnedElements = new WeakSet();
   function wouldBeSilenced(el) {
     if (el.srcObject || el.crossOrigin !== null) return false;
     const url = new URL(el.currentSrc, location.href);
-    return /^https?:$/.test(url.protocol) && url.origin !== location.origin;
+    if (!/^https?:$/.test(url.protocol)) return false;
+    if (url.origin !== location.origin) return true;
+    // 同一オリジンの URL でも、別オリジンへ転送されていれば無音になる。currentSrc は転送前の URL のままなので、
+    // 別オリジンの中身だと SecurityError になる captureStream で見分ける（音源の読み込み後でないと判定できない）
+    try {
+      el.captureStream().getTracks().forEach(track => track.stop());
+      return false;
+    } catch (e) {
+      return e.name === 'SecurityError';
+    }
+  }
+
+  // 通話やライブ配信など。繋いでも加工用のグラフに音が流れない
+  function isStream(el) {
+    return el.srcObject instanceof MediaStream;
+  }
+
+  function canAttach(el) {
+    if (elementMap.has(el) || takenElements.has(el)) return false;
+    if (sources.has(el)) return true; // 一度繋いだ要素は、繋ぎ直さないと音が出ない
+    // 'play' の時点では音源が未確定・未読込のことがある。読み込み後の 'playing' で繋ぐ
+    if (el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false;
+    return !isStream(el) && !wouldBeSilenced(el);
   }
 
   async function attachElement(el) {
-    if (elementMap.has(el)) return;
-    // 'play' の時点では音源が未確定（currentSrc が空）のことがある。確定後の 'playing' で繋ぐ
-    if (!el.srcObject && !el.currentSrc) return;
-    if (wouldBeSilenced(el)) {
-      if (!warnedElements.has(el)) {
-        warnedElements.add(el);
-        console.warn('[PitchShifter] 別オリジンの音源のため対象外:', el.tagName);
-      }
-      return;
-    }
+    if (!canAttach(el)) return;
 
     ensureContext();
     if (audioCtx.state === 'suspended') {
       try { await audioCtx.resume(); } catch (_) {}
+      if (!canAttach(el)) return; // 待つ間に音源が変わることがある
     }
 
-    let source;
-    try {
-      source = audioCtx.createMediaElementSource(el);
-    } catch (e) {
-      return; // 既に createMediaElementSource 済み
+    let source = sources.get(el);
+    if (!source) {
+      try {
+        source = audioCtx.createMediaElementSource(el);
+      } catch (e) {
+        takenElements.add(el);
+        return;
+      }
+      sources.set(el, source);
+      // ページから外された要素の再生は document に届かないので、要素自身でも受ける
+      el.addEventListener('play', () => attachElement(el));
     }
 
-    const entry = { source, jungle: null, stNode: null };
+    releaseUnused();
+    const entry = { source, dry: null, wet: null, jungle: null, stNode: null };
     elementMap.set(el, entry);
-    await wireEngine(entry, currentEngine);
+    wireEngine(entry);
     console.log('[PitchShifter] attached to', el.tagName, '(', currentEngine, ')');
   }
 
+  // 動画が次々入れ替わるページで溜まらないよう、ページから消えて止まっている要素を手放す。
+  // また再生されたら attachElement が繋ぎ直す
+  function releaseUnused() {
+    for (const [el, entry] of elementMap) {
+      if (el.isConnected || !el.paused) continue;
+      unwire(entry);
+      elementMap.delete(el);
+    }
+  }
+
+  // ===================================================================
+  // 要素探し（Web Components の shadow root の中も見る）
+  // ===================================================================
+
+  const roots = new Set();
+
+  function addRoot(root) {
+    if (roots.has(root)) return;
+    roots.add(root);
+    // 再生イベントは shadow root の外へ出ないので、root ごとに受ける
+    for (const type of ['play', 'playing']) {
+      root.addEventListener(type, e => {
+        if (e.target instanceof HTMLMediaElement) attachElement(e.target);
+      }, true);
+    }
+  }
+
+  function findRoots() {
+    for (const root of roots) {
+      if (root !== document && !root.host.isConnected) roots.delete(root);
+    }
+    addRoot(document);
+    // Set の反復は途中で足した分も回るので、入れ子の shadow root もたどれる
+    for (const root of roots) {
+      for (const el of root.querySelectorAll('*')) {
+        const shadow = el instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(el);
+        if (shadow) addRoot(shadow);
+      }
+    }
+  }
+
+  function findPlayingElements() {
+    return [...roots].flatMap(root => [...root.querySelectorAll('audio, video')]).filter(el => !el.paused);
+  }
+
   function attachPlayingElements() {
-    document.querySelectorAll('audio, video').forEach(el => {
-      if (!el.paused) attachElement(el);
-    });
+    findPlayingElements().forEach(attachElement);
+  }
+
+  // ポップアップに出す案内。操作が音に効かない理由があれば返す
+  function getNotice() {
+    const playing = findPlayingElements();
+    if (playing.some(el => sources.has(el) && wouldBeSilenced(el))) return 'silenced';
+    if (playing.some(el => takenElements.has(el))) return 'taken';
+    if (playing.some(el => elementMap.has(el))) return null;
+    if (playing.some(isStream)) return 'stream';
+    if (playing.some(wouldBeSilenced)) return 'crossorigin';
+    return playing.length === 0 ? 'none' : null;
   }
 
   // ===================================================================
@@ -411,27 +492,33 @@
 
   function updatePitch(factor) {
     currentFactor = factor;
-    elementMap.forEach(entry => applyPitchActive(entry, factor));
+    elementMap.forEach(applyPitch);
   }
+
+  let wantedEngine = currentEngine;
 
   async function setEngine(engine) {
     if (engine !== 'jungle' && engine !== 'wsola') return;
-    currentEngine = engine;
-    for (const entry of elementMap.values()) {
-      await wireEngine(entry, engine);
+    wantedEngine = engine;
+    if (engine === 'wsola') {
+      try {
+        await ensureWorklet();
+      } catch (e) {
+        console.warn('[PitchShifter] WSOLA worklet 読込失敗, Jungle のまま続けます:', e.message);
+        return;
+      }
     }
+    // 読み込みを待つ間に別のエンジンが選ばれていたら、そちらに任せる
+    if (wantedEngine !== engine || currentEngine === engine) return;
+    currentEngine = engine;
+    elementMap.forEach(wireEngine);
   }
 
   // ===================================================================
   // イベント / メッセージ
   // ===================================================================
 
-  for (const type of ['play', 'playing']) {
-    document.addEventListener(type, e => {
-      if (e.target instanceof HTMLMediaElement) attachElement(e.target);
-    }, true);
-  }
-
+  findRoots();
   attachPlayingElements();
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -452,11 +539,13 @@
       applyStereoWidth(msg.width);
       sendResponse({ ok: true });
     } else if (msg.type === 'GET_STATE') {
+      findRoots(); // 後から足されたプレーヤーを拾う。重めなので、ドラッグ中に続けて届く SET_* では探さない
       sendResponse({
         factor: currentFactor,
         engine: currentEngine,
         eq: { bass: currentEQ.bass, mid: currentEQ.mid, treble: currentEQ.treble },
-        width: currentWidth
+        width: currentWidth,
+        notice: getNotice()
       });
     }
     return true;
