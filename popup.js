@@ -15,22 +15,38 @@ function updateDisplay(cents) {
   semitoneDisplay.textContent = `${semitones >= 0 ? '+' : ''}${semitones} 半音`;
 }
 
-async function sendPitch(cents) {
-  updateDisplay(cents);
-  const factor = centsToFactor(cents);
+// 送信は 1 件ずつ順番に行い、待っている間に同じ種類の操作が来たら最新の値だけを送る。
+// 並行に送ると、WSOLA の読み込み中に Jungle へ戻したとき両方の配線が残り、音が二重に鳴る。
+const pending = new Map(); // type → message
+let sending = Promise.resolve();
 
+function sendToTab(message) {
+  pending.set(message.type, message);
+  sending = sending.then(flushPending).catch(e => {
+    console.warn('[PitchShifter] このタブには送れません:', e.message);
+  });
+}
+
+async function flushPending() {
+  if (pending.size === 0) return;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return;
+  for (const type of [...pending.keys()]) {
+    const message = pending.get(type);
+    pending.delete(type);
+    try {
+      await chrome.tabs.sendMessage(tab.id, message);
+    } catch (_) {
+      // content script がまだ注入されていない場合は scripting API で注入してから送り直す
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
+      await chrome.tabs.sendMessage(tab.id, message);
+    }
+  }
+}
 
-  chrome.tabs.sendMessage(tab.id, { type: 'SET_PITCH', factor }).catch(() => {
-    // content script がまだ注入されていない場合は scripting API で強制注入
-    chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ['content.js']
-    }).then(() => {
-      chrome.tabs.sendMessage(tab.id, { type: 'SET_PITCH', factor });
-    });
-  });
+function sendPitch(cents) {
+  updateDisplay(cents);
+  sendToTab({ type: 'SET_PITCH', factor: centsToFactor(cents) });
 }
 
 // スライダー操作
@@ -85,18 +101,9 @@ function setEngineUI(engine) {
   engineNote.textContent = ENGINE_NOTES[engine] || '';
 }
 
-async function sendEngine(engine) {
+function sendEngine(engine) {
   setEngineUI(engine);
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) return;
-  chrome.tabs.sendMessage(tab.id, { type: 'SET_ENGINE', engine }).catch(() => {
-    chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ['content.js']
-    }).then(() => {
-      chrome.tabs.sendMessage(tab.id, { type: 'SET_ENGINE', engine });
-    });
-  });
+  sendToTab({ type: 'SET_ENGINE', engine });
 }
 
 engJungle.addEventListener('click', () => sendEngine('jungle'));
@@ -113,17 +120,6 @@ const trebleVal = document.getElementById('trebleVal');
 const widthVal = document.getElementById('widthVal');
 
 function fmtDb(v) { return `${v > 0 ? '+' : ''}${v} dB`; }
-
-async function sendToTab(message) {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id) return;
-  chrome.tabs.sendMessage(tab.id, message).catch(() => {
-    chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ['content.js']
-    }).then(() => chrome.tabs.sendMessage(tab.id, message));
-  });
-}
 
 function sendEQ() {
   bassVal.textContent = fmtDb(Number(bass.value));

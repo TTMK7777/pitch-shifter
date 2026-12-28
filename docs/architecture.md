@@ -22,7 +22,8 @@ Manifest V3 の 3 コンポーネント構成。background (service worker) は�
 `content.js` はページへ自動では入らない。つまみを動かすと `popup.js` がまず `sendMessage` を試し、
 失敗（＝未注入）なら `chrome.scripting.executeScript` で注入してから再送する。
 アイコンを押したタブだけに `activeTab` で権限が付くので、ホスト権限は要らない。
-続けて操作すると注入が重なることがあるため、`content.js` は 2 回目以降の実行では何もしない。
+送信は 1 件ずつ順番に行い、待っている間に同じ種類の操作が来たら最新の値だけを送る。
+ポップアップを開き直すと注入が重なることがあるため、`content.js` は 2 回目以降の実行では何もしない。
 
 ## 2. 状態の所在
 
@@ -51,6 +52,7 @@ document.addEventListener('play' / 'playing', ..., true)   ← capture フェー
         ├─ elementMap に既存 → 何もしない（冪等）
         ├─ 音源が未確定 → 何もしない（'playing' で再挑戦）
         ├─ 別オリジンで crossorigin 無し → 繋がない（繋ぐと仕様で無音になる）
+        │    URL は同一オリジンでも別オリジンへ転送される音源があり、captureStream の SecurityError で見分ける
         ├─ AudioContext を遅延生成 / suspended なら resume
         ├─ createMediaElementSource(el)  ← 失敗したら黙って return
         └─ wireEngine(entry, currentEngine)

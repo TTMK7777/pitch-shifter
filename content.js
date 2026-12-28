@@ -366,24 +366,37 @@
   function wouldBeSilenced(el) {
     if (el.srcObject || el.crossOrigin !== null) return false;
     const url = new URL(el.currentSrc, location.href);
-    return /^https?:$/.test(url.protocol) && url.origin !== location.origin;
+    if (!/^https?:$/.test(url.protocol)) return false;
+    if (url.origin !== location.origin) return true;
+    // 同一オリジンの URL でも、別オリジンへ転送されていれば無音になる。currentSrc は転送前の URL のままなので、
+    // 別オリジンの中身だと SecurityError になる captureStream で見分ける（音源の読み込み後でないと判定できない）
+    try {
+      el.captureStream().getTracks().forEach(track => track.stop());
+      return false;
+    } catch (e) {
+      return e.name === 'SecurityError';
+    }
+  }
+
+  function canAttach(el) {
+    if (elementMap.has(el)) return false;
+    // 'play' の時点では音源が未確定・未読込のことがある。読み込み後の 'playing' で繋ぐ
+    if (el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false;
+    if (!wouldBeSilenced(el)) return true;
+    if (!warnedElements.has(el)) {
+      warnedElements.add(el);
+      console.warn('[PitchShifter] 別オリジンの音源のため対象外:', el.tagName);
+    }
+    return false;
   }
 
   async function attachElement(el) {
-    if (elementMap.has(el)) return;
-    // 'play' の時点では音源が未確定（currentSrc が空）のことがある。確定後の 'playing' で繋ぐ
-    if (!el.srcObject && !el.currentSrc) return;
-    if (wouldBeSilenced(el)) {
-      if (!warnedElements.has(el)) {
-        warnedElements.add(el);
-        console.warn('[PitchShifter] 別オリジンの音源のため対象外:', el.tagName);
-      }
-      return;
-    }
+    if (!canAttach(el)) return;
 
     ensureContext();
     if (audioCtx.state === 'suspended') {
       try { await audioCtx.resume(); } catch (_) {}
+      if (!canAttach(el)) return; // 待つ間に音源が変わることがある
     }
 
     let source;
